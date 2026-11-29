@@ -1,22 +1,25 @@
 # Privacy Policy for Compressor
 
-**Last updated:** January 26, 2026
+**Last updated:** November 29, 2026
 
-**Compressor** ("the App") is designed with privacy as its core principle.
+Compressor processes selected media locally. It does not include advertising, analytics, user accounts, or telemetry.
 
-## 1. Data Collection
-The App **does not** collect, store, transmit, or share any personal information, usage data, or metadata. 
+## Permissions and file access
 
-## 2. Permissions
-The App operates with **zero** invasive permissions:
-*   **No Internet Access:** The App does not request the `INTERNET` permission. It is technically impossible for the App to send data to a remote server.
-*   **No Storage Scanning:** The App uses the Android System Photo Picker. It only has access to the specific video files you explicitly select for compression. It cannot read your other files.
+- The app uses Android's system photo picker and document picker. It does not scan shared storage.
+- The INTERNET permission is used only to download the U²-NetP background-removal model on first use, or again if its cached copy fails integrity verification.
+- The model is downloaded from the public rembg GitHub release and verified against a fixed SHA-256 digest before use.
+- Photos, videos and PDF documents selected by the user are not uploaded to a server.
 
-## 3. Third-Party Services
-The App contains **no** third-party tracking, analytics, or advertising SDKs (such as Google Analytics, Firebase, or AdMob).
+## Processing
 
-## 4. Local Processing
-All video compression is performed locally on your device using the Android hardware acceleration capabilities. Your videos never leave your device.
+- Video compression uses Android Media3 on the device.
+- Photo compression uses Android bitmap decoding and encoding on the device.
+- PDF compression renders each page into an image and writes a new PDF locally. This reduces image resolution but removes selectable/searchable text, links, form fields and the original document's accessibility structure.
+- Background removal uses the U²-NetP model with ONNX Runtime on the device. The photo remains local; only the model file is downloaded.
 
-## 5. Contact
-If you have questions about this policy, please open an issue on the [GitHub Repository](https://github.com/JoshAtticus/Compressor) or send an email to compressor@joshattic.us.
+## Third-party components
+
+The background-removal feature uses Microsoft's ONNX Runtime Android library. The U²-NetP model is distributed under Apache License 2.0. See `NOTICE.md` and `LICENSES/U2NET-MODEL-APACHE-2.0.txt`.
+
+The app does not use third-party analytics or advertising SDKs.

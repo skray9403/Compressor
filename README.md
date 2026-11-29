@@ -3,7 +3,7 @@
 
 # Compressor
 
-Lightning fast, ad free, super lightweight native video compressor for Android (inspired by the AMAZING Kompresso app for iOS).
+A lightweight native Android media toolkit with video compression, photo compression, PDF size reduction and on-device background removal.
 
 <a href="https://apt.izzysoft.de/packages/compress.joshattic.us"><img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroidButtonGreyBorder_nofont.png" height="40" align="middle" alt="Get it at IzzyOnDroid"></a>
 <a href="https://play.google.com/store/apps/details?id=compress.joshattic.us"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" height="60" align="middle" alt="Get it on Google Play"></a>
@@ -47,15 +47,24 @@ You can also donate with crypto:
 - Uses native Media3 library, not another slow, bulky FFMpeg wrapper
 - H.265 and AV1 support for compatible devices
 - Share Sheet Support
-- No third party libraries
-- No invasive permissions (no storage, no internet etc)
+- Uses Android Media3 for video compression and ONNX Runtime for local background removal
+- Uses Android system photo and document pickers instead of broad storage access
+- Internet permission is used only for the one-time, SHA-256-verified U²-NetP model download
 - Ad free
-- Completely native Kotlin (no React Native slop here)
+- Native Kotlin and Jetpack Compose UI
 - Simple, clean UI
 - Works on Android 7.0 and up
 - Reproducible Builds
 
 ---
+
+## Additional tools
+
+- **Photo compression:** export JPEG or PNG with quality and maximum-dimension controls.
+- **PDF compression:** re-render pages at a selected resolution. This is visual compression: text selection/search, links, forms and accessibility structure are not preserved.
+- **Background removal:** U²-NetP segmentation runs locally through ONNX Runtime. The 4.4 MB model is downloaded once and SHA-256 verified. Selected photos are not uploaded.
+
+See [PRIVACY.md](PRIVACY.md) for processing details and [NOTICE.md](NOTICE.md) for third-party notices.
 
 ## Performance
 Below are four benchmarks of Compressor running on various devices. The baseline videos are available underneath all the benchmarks. All devices are running Compressor **1.6.3**.

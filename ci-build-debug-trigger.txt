@@ -1,2 +1,0 @@
-Temporary CI trigger for the debug APK build on 2026-11-29.
-This file contains no application code.

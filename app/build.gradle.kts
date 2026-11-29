@@ -18,8 +18,8 @@ android {
         applicationId = "compress.joshattic.us"
         minSdk = 24
         targetSdk = 37
-        versionCode = 29
-        versionName = "1.7.0"
+        versionCode = 30
+        versionName = "1.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -55,6 +55,8 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.documentfile)
+    implementation("androidx.exifinterface:exifinterface:1.4.2")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation(libs.aboutlibraries.core)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
