@@ -58,6 +58,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import compress.joshattic.us.R
+import compress.joshattic.us.backgroundremoval.BackgroundRemoverScreen
+import compress.joshattic.us.tools.PhotoCompressorScreen
+import compress.joshattic.us.tools.PdfCompressorScreen
 import compress.joshattic.us.ui.screens.CompressionFailedScreen
 import compress.joshattic.us.ui.screens.CompressingScreen
 import compress.joshattic.us.ui.screens.ConfigScreen
@@ -72,6 +75,8 @@ import compress.joshattic.us.viewmodel.CompressorViewModel
 import java.io.File
 import kotlinx.coroutines.CancellationException
 
+enum class ToolDestination { PHOTO, PDF, BACKGROUND_REMOVER }
+
 enum class SettingsDestination {
     MAIN, ABOUT, DISPLAY, PRESETS, VIDEO, AUDIO, LICENSES
 }
@@ -85,6 +90,7 @@ fun CompressorApp(viewModel: CompressorViewModel) {
 
     var forceShowResult by remember { mutableStateOf(false) }
     var currentSettingsDestination by remember { mutableStateOf<SettingsDestination?>(null) }
+    var activeTool by remember { mutableStateOf<ToolDestination?>(null) }
     
     // Reset forceShowResult when we leave the result screen
     LaunchedEffect(state.compressedUri) {
@@ -104,7 +110,7 @@ fun CompressorApp(viewModel: CompressorViewModel) {
     }
 
     val isSettingsOpen = currentSettingsDestination != null
-    val canHandleBack = isSettingsOpen || state.selectedUri != null
+    val canHandleBack = activeTool != null || isSettingsOpen || state.selectedUri != null
 
     // Predictive back gesture progress (0f..1f) for in-app navigation previews.
     var backGestureProgress by remember { mutableFloatStateOf(0f) }
@@ -117,7 +123,9 @@ fun CompressorApp(viewModel: CompressorViewModel) {
     )
 
     fun performBackNavigation() {
-        if (isSettingsOpen) {
+        if (activeTool != null) {
+            activeTool = null
+        } else if (isSettingsOpen) {
             if (currentSettingsDestination == SettingsDestination.MAIN) {
                 currentSettingsDestination = null
             } else if (currentSettingsDestination == SettingsDestination.LICENSES) {
@@ -238,6 +246,7 @@ fun CompressorApp(viewModel: CompressorViewModel) {
         AnimatedContent(
             targetState = when {
                 state.isCompressing -> "compressing"
+                activeTool != null -> "tool"
                 currentSettingsDestination != null -> "settings"
                 else -> "main"
             },
@@ -253,6 +262,12 @@ fun CompressorApp(viewModel: CompressorViewModel) {
             when (destination) {
                 "compressing" -> {
                     CompressingScreen(state = state, onCancel = { viewModel.cancelCompression() })
+                }
+                "tool" -> when (activeTool) {
+                    ToolDestination.PHOTO -> PhotoCompressorScreen(onBack = { activeTool = null })
+                    ToolDestination.PDF -> PdfCompressorScreen(onBack = { activeTool = null })
+                    ToolDestination.BACKGROUND_REMOVER -> BackgroundRemoverScreen(onBack = { activeTool = null })
+                    null -> {}
                 }
                 "settings" -> {
                     AnimatedContent(
@@ -388,6 +403,9 @@ fun CompressorApp(viewModel: CompressorViewModel) {
                                     0 -> EmptyScreen(
                                         totalSaved = state.formattedTotalSaved,
                                         showStorageSaved = state.showStorageSaved,
+                                        onPickPhoto = { activeTool = ToolDestination.PHOTO },
+                                        onPickPdf = { activeTool = ToolDestination.PDF },
+                                        onRemoveBackground = { activeTool = ToolDestination.BACKGROUND_REMOVER },
                                         onPick = {
                                             when (state.videoPickerMode) {
                                                 VideoPickerMode.PHOTO_PICKER -> {
