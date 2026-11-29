@@ -27,8 +27,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-data class BackgroundRemovalProgress(val percent: Int, val message: String)
-
 object BackgroundRemovalEngine {
     private const val MODEL_SIZE = 4_574_861L
     private const val MODEL_SHA256 = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
