@@ -499,10 +499,8 @@ object NativePdfWriter {
         val inflater = java.util.zip.Inflater()
         try {
             // Look for "/Filter /FlateDecode" objects with explicit numeric "/Length N"
-            val streamMarker = "stream
-"
-            val endStreamMarker = "
-endstream"
+            val streamMarker = "stream\n"
+            val endStreamMarker = "\nendstream"
             var searchPos = 0
             while (searchPos < ascii.length) {
                 val filterPos = ascii.indexOf("/FlateDecode", searchPos)
