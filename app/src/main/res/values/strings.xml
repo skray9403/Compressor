@@ -309,4 +309,36 @@
     <string name="video_picker_mode_gallery_app">Gallery apps</string>
     <string name="video_picker_mode_gallery_app_desc">Pick what gallery app to use to choose videos</string>
     <string name="select_gallery_app">Select gallery app</string>
+
+    <!-- Photo, PDF, Background Removal & Lossless Compression -->
+    <string name="select_media_prompt">Select a video, photo, or PDF to compress</string>
+    <string name="photo_label">Photo</string>
+    <string name="pdf_label">PDF</string>
+    <string name="on_device_native_badge">100% On-Device • Native Protocols</string>
+    <string name="compression_mode_title">Compression Mode</string>
+    <string name="mode_quality">Quality</string>
+    <string name="mode_lossless">Lossless</string>
+    <string name="photo_quality_label">Photo Quality</string>
+    <string name="pdf_quality_label">Page Image Quality</string>
+    <string name="target_size_presets_photo">Photo Target Size Presets</string>
+    <string name="target_size_presets_pdf">PDF Target Size Presets</string>
+    <string name="custom_target_size">Custom Target Size</string>
+    <string name="photo_lossless_desc">Bit-exact lossless compression (WebP Lossless / PNG) with metadata stripped — zero pixel degradation.</string>
+    <string name="pdf_lossless_desc">Lossless Flate/Deflate stream compression — zero JPEG artifacts.</string>
+    <string name="output_format_label">Output Format</string>
+    <string name="background_remover_title">Background Remover (On-Device)</string>
+    <string name="max_resolution_label">Max Resolution</string>
+    <string name="process_photo_action">Process Photo</string>
+    <string name="pdf_dpi_label">Render Resolution (DPI)</string>
+    <string name="compressing_photo_label">PROCESSING PHOTO</string>
+    <string name="compressing_pdf_label">COMPRESSING PDF</string>
+    <string name="video_lossless_title">Lossless Remux</string>
+    <string name="video_lossless_desc">Passthrough video stream without re-encoding (optimizes container &amp; strips overhead)</string>
+    <string name="save_to_downloads">Save to Downloads</string>
+    <string name="delete_original_photo">Delete Original Photo</string>
+    <string name="delete_original_pdf">Delete Original PDF</string>
+    <string name="compress_another_photo">Compress Another Photo</string>
+    <string name="compress_another_pdf">Compress Another PDF</string>
+    <string name="compression_larger_photo_error">The compressed photo is larger than the original.\nTry lowering quality, choosing JPEG/WebP, or setting a target size.</string>
+    <string name="compression_larger_pdf_error">The compressed PDF is larger than the original.\nThe document may already be highly compressed.</string>
 </resources>

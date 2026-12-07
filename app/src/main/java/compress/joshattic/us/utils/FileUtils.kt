@@ -31,6 +31,19 @@ fun formatFileSize(size: Long): String {
     return String.format(Locale.US, "%.1f MB", mb)
 }
 
+fun formatDetailedFileSize(size: Long): String {
+    if (size <= 0L) return "0 KB"
+    val kb = size / 1024.0
+    if (kb < 1024.0) {
+        return String.format(Locale.US, "%.0f KB", kb.coerceAtLeast(1.0))
+    }
+    val mb = kb / 1024.0
+    if (mb >= 1000.0) {
+        return String.format(Locale.US, "%.2f GB", mb / 1024.0)
+    }
+    return String.format(Locale.US, "%.2f MB", mb)
+}
+
 fun getVideoPermission(): String? {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         android.Manifest.permission.READ_MEDIA_VIDEO
