@@ -2044,7 +2044,12 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && _uiState.value.autoSaveToPhotos) {
+                val latest = _uiState.value
+                val outputIsLarger = result.outputSizeBytes > currentState.originalSize && currentState.originalSize > 0L
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    latest.autoSaveToPhotos &&
+                    (!outputIsLarger || latest.allowLargerOutput)
+                ) {
                     saveCompressedOutput(getApplication())
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -2126,7 +2131,12 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && _uiState.value.autoSaveToPhotos) {
+                val latest = _uiState.value
+                val outputIsLarger = result.outputSizeBytes > currentState.originalSize && currentState.originalSize > 0L
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    latest.autoSaveToPhotos &&
+                    (!outputIsLarger || latest.allowLargerOutput)
+                ) {
                     saveCompressedOutput(getApplication())
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {

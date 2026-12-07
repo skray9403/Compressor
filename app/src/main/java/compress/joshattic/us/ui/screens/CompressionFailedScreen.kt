@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import compress.joshattic.us.R
 import compress.joshattic.us.model.CompressorUiState
+import compress.joshattic.us.model.MediaType
 import compress.joshattic.us.utils.scaleOnPress
 
 @Composable
@@ -167,7 +168,11 @@ fun CompressionFailedScreen(state: CompressorUiState, onBack: () -> Unit, onSave
             )
             Spacer(modifier = Modifier.height(16.dp))
             
-            val errorText = state.error ?: stringResource(R.string.compression_larger_error)
+            val errorText = state.error ?: when (state.mediaType) {
+                        MediaType.VIDEO -> stringResource(R.string.compression_larger_error)
+                        MediaType.PHOTO -> stringResource(R.string.compression_larger_photo_error)
+                        MediaType.PDF -> stringResource(R.string.compression_larger_pdf_error)
+                    }
             
             Text(
                 errorText,

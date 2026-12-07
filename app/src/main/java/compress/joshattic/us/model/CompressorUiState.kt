@@ -252,11 +252,7 @@ data class CompressorUiState(
         get() = (pdfTargetSizeValue * pdfTargetSizeUnit.bytesPerUnit).toLong().coerceAtLeast(32 * 1024L)
 
     val allowLargerOutput: Boolean
-        get() = when (mediaType) {
-            MediaType.PHOTO -> photoCompressionMode == PhotoCompressionMode.LOSSLESS || photoBackgroundMode != PhotoBackgroundMode.KEEP
-            MediaType.PDF -> pdfCompressionMode == PdfCompressionMode.LOSSLESS
-            MediaType.VIDEO -> losslessVideoMode
-        }
+        get() = mediaType == MediaType.PHOTO && photoBackgroundMode != PhotoBackgroundMode.KEEP
 
     val formattedOriginalSize: String
         get() = if (mediaType == MediaType.VIDEO) formatFileSize(originalSize) else formatDetailedFileSize(originalSize)

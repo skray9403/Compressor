@@ -334,4 +334,11 @@
     <string name="compressing_pdf_label">COMPRESSING PDF</string>
     <string name="video_lossless_title">Lossless Remux</string>
     <string name="video_lossless_desc">Passthrough video stream without re-encoding (optimizes container &amp; strips overhead)</string>
+    <string name="save_to_downloads">Save to Downloads</string>
+    <string name="delete_original_photo">Delete Original Photo</string>
+    <string name="delete_original_pdf">Delete Original PDF</string>
+    <string name="compress_another_photo">Compress Another Photo</string>
+    <string name="compress_another_pdf">Compress Another PDF</string>
+    <string name="compression_larger_photo_error">The compressed photo is larger than the original.\nTry lowering quality, choosing JPEG/WebP, or setting a target size.</string>
+    <string name="compression_larger_pdf_error">The compressed PDF is larger than the original.\nThe document may already be highly compressed.</string>
 </resources>

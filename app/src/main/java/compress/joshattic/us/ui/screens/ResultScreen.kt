@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import compress.joshattic.us.R
 import compress.joshattic.us.model.CompressorUiState
+import compress.joshattic.us.model.MediaType
 import compress.joshattic.us.utils.hasVideoPermission
 import compress.joshattic.us.utils.scaleOnPress
 
@@ -256,10 +257,12 @@ fun ResultScreen(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         stringResource(
-                            if (state.customOutputTreeUri.isNullOrBlank()) {
-                                R.string.save_to_photos
-                            } else {
+                            if (!state.customOutputTreeUri.isNullOrBlank()) {
                                 R.string.save_to_folder
+                            } else if (state.mediaType == MediaType.PDF) {
+                                R.string.save_to_downloads
+                            } else {
+                                R.string.save_to_photos
                             }
                         ),
                         fontWeight = FontWeight.Bold,
@@ -338,7 +341,11 @@ fun ResultScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            stringResource(R.string.delete_original),
+                            when (state.mediaType) {
+                                MediaType.VIDEO -> stringResource(R.string.delete_original)
+                                MediaType.PHOTO -> stringResource(R.string.delete_original_photo)
+                                MediaType.PDF -> stringResource(R.string.delete_original_pdf)
+                            },
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
@@ -409,7 +416,14 @@ fun ResultScreen(
                 onCompressAnother()
             }
         ) {
-            Text(stringResource(R.string.compress_another_video), fontWeight = FontWeight.Bold)
+            Text(
+                when (state.mediaType) {
+                    MediaType.VIDEO -> stringResource(R.string.compress_another_video)
+                    MediaType.PHOTO -> stringResource(R.string.compress_another_photo)
+                    MediaType.PDF -> stringResource(R.string.compress_another_pdf)
+                },
+                fontWeight = FontWeight.Bold
+            )
         }
         
         Spacer(modifier = Modifier.height(24.dp))

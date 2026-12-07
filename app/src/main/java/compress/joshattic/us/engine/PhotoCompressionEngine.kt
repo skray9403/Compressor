@@ -55,6 +55,39 @@ object PhotoCompressionEngine {
         onProgress(0.08f, 0L)
         currentCoroutineContext().ensureActive()
 
+        // Fast path: True lossless JPEG optimization without decoding to raw pixels.
+        // Decoding a lossy JPEG to RGB and re-encoding as PNG/WebP-Lossless always inflates file size 3-5x.
+        // Instead, strip EXIF/XMP/ICC/thumbnail APP segments while copying entropy-coded scan data untouched.
+        if (request.mode == PhotoCompressionMode.LOSSLESS &&
+            request.backgroundMode == PhotoBackgroundMode.KEEP &&
+            request.maxDimension == 0
+        ) {
+            val rawBytes = context.contentResolver.openInputStream(request.inputUri)?.use { it.readBytes() }
+            if (rawBytes != null && isJpegBytes(rawBytes)) {
+                onProgress(0.45f, rawBytes.size.toLong())
+                val stripped = stripJpegMetadataLossless(rawBytes)
+                val finalBytes = if (stripped != null && stripped.size < rawBytes.size) {
+                    stripped
+                } else {
+                    warnings.add("JPEG already has minimal metadata; kept original bitstream losslessly.")
+                    rawBytes
+                }
+                request.outputFile.parentFile?.mkdirs()
+                request.outputFile.writeBytes(finalBytes)
+                val (w, h) = probeImageDimensions(context, request.inputUri)
+                onProgress(1f, finalBytes.size.toLong())
+                return PhotoCompressionResult(
+                    outputFile = request.outputFile,
+                    outputSizeBytes = finalBytes.size.toLong(),
+                    outputWidth = w,
+                    outputHeight = h,
+                    finalFormat = PhotoOutputFormat.JPEG,
+                    finalQuality = 100,
+                    warnings = warnings
+                )
+            }
+        }
+
         var workingBitmap = decodeBitmap(context, request.inputUri, request.maxDimension)
             ?: throw IllegalStateException("Unable to decode image")
 
@@ -359,5 +392,68 @@ object PhotoCompressionEngine {
         } catch (_: Exception) {
             Pair(0, 0)
         }
+    }
+
+    internal fun isJpegBytes(bytes: ByteArray): Boolean =
+        bytes.size >= 4 &&
+            (bytes[0].toInt() and 0xFF) == 0xFF &&
+            (bytes[1].toInt() and 0xFF) == 0xD8
+
+    /**
+     * Losslessly strips APP1..APP15 (EXIF/XMP/ICC/thumbnails) and COM (0xFE) segments
+     * from a JPEG while preserving APP0 (JFIF), DQT, DHT, SOF, DRI, and SOS entropy-coded
+     * image data bit-for-bit untouched.
+     */
+    internal fun stripJpegMetadataLossless(input: ByteArray): ByteArray? {
+        if (!isJpegBytes(input)) return null
+        val out = ByteArrayOutputStream(input.size)
+        out.write(0xFF)
+        out.write(0xD8) // SOI
+
+        var pos = 2
+        while (pos + 1 < input.size) {
+            if ((input[pos].toInt() and 0xFF) != 0xFF) return null
+            // Skip fill 0xFF bytes
+            while (pos < input.size && (input[pos].toInt() and 0xFF) == 0xFF) {
+                pos++
+            }
+            if (pos >= input.size) break
+            val marker = input[pos].toInt() and 0xFF
+            pos++
+
+            // SOS (0xDA): copy marker + rest of entropy-coded scan through EOI verbatim
+            if (marker == 0xDA) {
+                out.write(0xFF)
+                out.write(marker)
+                out.write(input, pos, input.size - pos)
+                return out.toByteArray()
+            }
+
+            // EOI (0xD9) or standalone markers (RST0..RST7, TEM)
+            if (marker == 0xD9) {
+                out.write(0xFF)
+                out.write(marker)
+                return out.toByteArray()
+            }
+            if (marker in 0xD0..0xD7 || marker == 0x01) {
+                out.write(0xFF)
+                out.write(marker)
+                continue
+            }
+
+            if (pos + 1 >= input.size) return null
+            val segLen = ((input[pos].toInt() and 0xFF) shl 8) or (input[pos + 1].toInt() and 0xFF)
+            if (segLen < 2 || pos + segLen > input.size) return null
+
+            // Strip APP1..APP15 (0xE1..0xEF) and COM (0xFE); keep APP0 (JFIF) and all coding tables
+            val isStrippableMetadata = (marker in 0xE1..0xEF) || marker == 0xFE
+            if (!isStrippableMetadata) {
+                out.write(0xFF)
+                out.write(marker)
+                out.write(input, pos, segLen)
+            }
+            pos += segLen
+        }
+        return out.toByteArray()
     }
 }

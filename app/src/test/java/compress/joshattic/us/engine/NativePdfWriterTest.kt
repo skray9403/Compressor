@@ -73,6 +73,22 @@ class NativePdfWriterTest {
             pdfTargetSizeUnit = TargetSizeUnit.MB
         )
         assertEquals(3 * 1024 * 1024L, pdfState.pdfTargetSizeBytes)
-        assertTrue(pdfState.allowLargerOutput)
+        assertFalse(pdfState.allowLargerOutput)
+    }
+
+    @Test
+    fun jpegLosslessStripper_removesApp1ExifAndPreservesScanData() {
+        // SOI + APP1 (length 6: 00 06 + "EXIF") + SOS (FF DA 01 02 03) + EOI (FF D9)
+        val fakeJpeg = byteArrayOf(
+            0xFF.toByte(), 0xD8.toByte(),
+            0xFF.toByte(), 0xE1.toByte(), 0x00, 0x06, 'E'.code.toByte(), 'X'.code.toByte(), 'I'.code.toByte(), 'F'.code.toByte(),
+            0xFF.toByte(), 0xDA.toByte(), 0x01, 0x02, 0x03,
+            0xFF.toByte(), 0xD9.toByte()
+        )
+        val stripped = PhotoCompressionEngine.stripJpegMetadataLossless(fakeJpeg)
+        assertTrue(stripped != null)
+        assertTrue(stripped!!.size < fakeJpeg.size)
+        // SOI (2) + SOS+data+EOI (7) = 9 bytes
+        assertEquals(9, stripped.size)
     }
 }
