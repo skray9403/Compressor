@@ -1,6 +1,7 @@
 package compress.joshattic.us.ui
 
 import compress.joshattic.us.ui.components.WhatsNewDialog
+import compress.joshattic.us.model.MediaType
 import compress.joshattic.us.model.VideoPickerMode
 import android.app.Activity
 import android.content.Intent
@@ -62,6 +63,8 @@ import compress.joshattic.us.ui.screens.CompressionFailedScreen
 import compress.joshattic.us.ui.screens.CompressingScreen
 import compress.joshattic.us.ui.screens.ConfigScreen
 import compress.joshattic.us.ui.screens.EmptyScreen
+import compress.joshattic.us.ui.screens.PdfConfigScreen
+import compress.joshattic.us.ui.screens.PhotoConfigScreen
 import compress.joshattic.us.ui.screens.ResultScreen
 import compress.joshattic.us.ui.screens.settings.AboutScreen
 import compress.joshattic.us.ui.screens.settings.DisplaySettingsScreen
@@ -157,6 +160,12 @@ fun CompressorApp(viewModel: CompressorViewModel) {
         }
     }
 
+    val pickPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            viewModel.updateSelectedUri(context, uri, forcedMediaType = MediaType.PDF)
+        }
+    }
+
     val videoPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ ->
@@ -188,7 +197,7 @@ fun CompressorApp(viewModel: CompressorViewModel) {
         }
     }
 
-    val createDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { uri ->
+    val createDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         if (uri != null) {
             viewModel.saveToUri(context, uri)
         }
@@ -200,13 +209,13 @@ fun CompressorApp(viewModel: CompressorViewModel) {
         }
     }
     
-    fun shareVideo(uri: Uri?) {
+    fun shareCompressedOutput(uri: Uri?, mimeType: String) {
         if (uri == null) return
         try {
             val file = File(uri.path!!)
             val contentUri = FileProvider.getUriForFile(context, context.packageName + ".provider", file)
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "video/mp4"
+                type = mimeType.ifBlank { "*/*" }
                 putExtra(Intent.EXTRA_STREAM, contentUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -421,6 +430,12 @@ fun CompressorApp(viewModel: CompressorViewModel) {
                                                     }
                                                 }
                                             }
+                                        },
+                                        onPickPhoto = {
+                                            pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        },
+                                        onPickPdf = {
+                                            pickPdfLauncher.launch(arrayOf("application/pdf"))
                                         }
                                     )
                                     2 -> {
@@ -430,7 +445,7 @@ fun CompressorApp(viewModel: CompressorViewModel) {
                                                 onBack = { viewModel.reset() },
                                                 onSaveAnyway = { /* No-op for actual errors */ }
                                             )
-                                        } else if (state.compressedSize > state.originalSize && !forceShowResult) {
+                                        } else if (state.compressedSize > state.originalSize && !forceShowResult && !state.allowLargerOutput) {
                                             CompressionFailedScreen(
                                                 state = state,
                                                 onBack = { viewModel.reset() },
@@ -440,7 +455,7 @@ fun CompressorApp(viewModel: CompressorViewModel) {
                                             ResultScreen(
                                                 state = state,
                                                 onShare = {
-                                                    shareVideo(state.compressedUri)
+                                                    shareCompressedOutput(state.compressedUri, state.outputMimeType)
                                                     viewModel.markAsShared()
                                                 },
                                                 onSave = {
@@ -467,7 +482,11 @@ fun CompressorApp(viewModel: CompressorViewModel) {
                                             )
                                         }
                                     }
-                                    else -> ConfigScreen(state, viewModel, context)
+                                    else -> when (state.mediaType) {
+                                        MediaType.PHOTO -> PhotoConfigScreen(state, viewModel, context)
+                                        MediaType.PDF -> PdfConfigScreen(state, viewModel, context)
+                                        MediaType.VIDEO -> ConfigScreen(state, viewModel, context)
+                                    }
                                 }
                             }
                         }

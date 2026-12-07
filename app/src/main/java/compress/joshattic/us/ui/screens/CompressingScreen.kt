@@ -52,7 +52,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import compress.joshattic.us.R
+import compress.joshattic.us.engine.PdfCompressionEngine
+import compress.joshattic.us.engine.PhotoCompressionEngine
 import compress.joshattic.us.model.CompressorUiState
+import compress.joshattic.us.model.MediaType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -64,16 +67,25 @@ fun CompressingScreen(
     val context = LocalContext.current
     var thumbnail by remember { mutableStateOf<ImageBitmap?>(null) }
     
-    // Load Thumbnail
-    LaunchedEffect(state.selectedUri) {
-        if (state.selectedUri == null) return@LaunchedEffect
+    // Load Thumbnail for Video, Photo, or PDF
+    LaunchedEffect(state.selectedUri, state.mediaType) {
+        val uri = state.selectedUri ?: return@LaunchedEffect
         withContext(Dispatchers.IO) {
             try {
-                val retriever = android.media.MediaMetadataRetriever()
-                retriever.setDataSource(context, state.selectedUri)
-                val bitmap = retriever.getFrameAtTime(0)
+                val bitmap = when (state.mediaType) {
+                    MediaType.VIDEO -> {
+                        val retriever = android.media.MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(context, uri)
+                            retriever.getFrameAtTime(0)
+                        } finally {
+                            try { retriever.release() } catch (_: Exception) {}
+                        }
+                    }
+                    MediaType.PHOTO -> PhotoCompressionEngine.decodeBitmap(context, uri, maxDimension = 900)
+                    MediaType.PDF -> PdfCompressionEngine.renderFirstPagePreview(context, uri, maxWidthPx = 720)
+                }
                 thumbnail = bitmap?.asImageBitmap()
-                try { retriever.release() } catch(e: Exception){}
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -169,7 +181,11 @@ fun CompressingScreen(
                     horizontalAlignment = Alignment.Start
                 ) {
                     Text(
-                        stringResource(R.string.compressing_video_label),
+                        when (state.mediaType) {
+                            MediaType.VIDEO -> stringResource(R.string.compressing_video_label)
+                            MediaType.PHOTO -> stringResource(R.string.compressing_photo_label)
+                            MediaType.PDF -> stringResource(R.string.compressing_pdf_label)
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Bold

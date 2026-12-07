@@ -41,7 +41,17 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import compress.joshattic.us.BuildConfig
 import compress.joshattic.us.R
+import compress.joshattic.us.engine.PdfCompressionEngine
+import compress.joshattic.us.engine.PdfCompressionRequest
+import compress.joshattic.us.engine.PhotoCompressionEngine
+import compress.joshattic.us.engine.PhotoCompressionRequest
 import compress.joshattic.us.model.CompressorUiState
+import compress.joshattic.us.model.MediaType
+import compress.joshattic.us.model.PdfCompressionMode
+import compress.joshattic.us.model.PhotoBackgroundMode
+import compress.joshattic.us.model.PhotoCompressionMode
+import compress.joshattic.us.model.PhotoOutputFormat
+import compress.joshattic.us.model.TargetSizeUnit
 import compress.joshattic.us.model.FilenameSegment
 import compress.joshattic.us.model.DefaultAudioConfig
 import compress.joshattic.us.model.DefaultVideoConfig
@@ -338,8 +348,117 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
             }
         }
 
-    fun updateSelectedUri(context: Context, uri: Uri) {
+    private fun detectMediaType(context: Context, uri: Uri, forced: MediaType?): MediaType {
+        if (forced != null) return forced
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()?.lowercase(Locale.US)
+        if (mime != null) {
+            if (mime == "application/pdf") return MediaType.PDF
+            if (mime.startsWith("image/")) return MediaType.PHOTO
+            if (mime.startsWith("video/")) return MediaType.VIDEO
+        }
+        val name = queryFileName(context, uri)?.lowercase(Locale.US) ?: uri.toString().lowercase(Locale.US)
+        return when {
+            name.endsWith(".pdf") -> MediaType.PDF
+            name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png") ||
+                name.endsWith(".webp") || name.endsWith(".heic") || name.endsWith(".heif") ||
+                name.endsWith(".bmp") -> MediaType.PHOTO
+            else -> MediaType.VIDEO
+        }
+    }
+
+    private fun queryUriSize(context: Context, uri: Uri): Long {
+        var size = 0L
+        try {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.SIZE),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val sizeIndex = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
+                        size = cursor.getLong(sizeIndex)
+                    }
+                }
+            }
+            if (size <= 0L) {
+                context.contentResolver.openFileDescriptor(uri, "r")?.use {
+                    size = it.statSize
+                }
+            }
+        } catch (_: Exception) {}
+        return size
+    }
+
+    fun updateSelectedUri(context: Context, uri: Uri, forcedMediaType: MediaType? = null) {
         viewModelScope.launch(Dispatchers.IO) {
+            val detectedType = detectMediaType(context, uri, forcedMediaType)
+            if (detectedType == MediaType.PHOTO) {
+                val size = queryUriSize(context, uri)
+                val (w, h) = PhotoCompressionEngine.probeImageDimensions(context, uri)
+                val name = queryFileName(context, uri) ?: "Photo_${System.currentTimeMillis()}.jpg"
+                val defaultFormat = PhotoOutputFormat.WEBP_LOSSY
+                _uiState.update {
+                    it.copy(
+                        selectedUri = uri,
+                        originalMediaUri = uri,
+                        mediaType = MediaType.PHOTO,
+                        outputMimeType = defaultFormat.mimeType,
+                        originalSize = size,
+                        originalWidth = w,
+                        originalHeight = h,
+                        originalName = name,
+                        isCompressing = false,
+                        progress = 0f,
+                        compressedUri = null,
+                        compressedSize = 0L,
+                        currentOutputSize = 0L,
+                        error = null,
+                        errorLog = null,
+                        saveSuccess = false,
+                        warnings = emptyList(),
+                        photoCompressionMode = PhotoCompressionMode.QUALITY,
+                        photoOutputFormat = defaultFormat,
+                        photoQuality = 82,
+                        photoMaxDimension = 0,
+                        photoBackgroundMode = PhotoBackgroundMode.KEEP
+                    )
+                }
+                return@launch
+            }
+
+            if (detectedType == MediaType.PDF) {
+                val size = queryUriSize(context, uri)
+                val pageCount = PdfCompressionEngine.probePageCount(context, uri)
+                val name = queryFileName(context, uri) ?: "Document_${System.currentTimeMillis()}.pdf"
+                _uiState.update {
+                    it.copy(
+                        selectedUri = uri,
+                        originalMediaUri = uri,
+                        mediaType = MediaType.PDF,
+                        outputMimeType = "application/pdf",
+                        originalSize = size,
+                        pdfPageCount = pageCount,
+                        originalName = name,
+                        isCompressing = false,
+                        progress = 0f,
+                        compressedUri = null,
+                        compressedSize = 0L,
+                        currentOutputSize = 0L,
+                        error = null,
+                        errorLog = null,
+                        saveSuccess = false,
+                        warnings = emptyList(),
+                        pdfCompressionMode = PdfCompressionMode.BALANCED,
+                        pdfDpi = 120,
+                        pdfQuality = 75
+                    )
+                }
+                return@launch
+            }
+
             var size = 0L
             var width = 0
             var height = 0
@@ -446,6 +565,9 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
                 state.copy(
                     selectedUri = uri,
                     originalMediaUri = originalMediaUri,
+                    mediaType = MediaType.VIDEO,
+                    outputMimeType = "video/mp4",
+                    losslessVideoMode = false,
                     originalSize = size,
                     originalWidth = width,
                     originalHeight = height,
@@ -820,7 +942,12 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
             .trim('_')
 
         val finalStem = if (sanitized.isBlank()) "Compressed_${System.currentTimeMillis()}" else sanitized
-        return "$finalStem.mp4"
+        val ext = when (state.mediaType) {
+            MediaType.VIDEO -> "mp4"
+            MediaType.PDF -> "pdf"
+            MediaType.PHOTO -> state.photoOutputFormat.resolvedForApi().extension
+        }
+        return "$finalStem.$ext"
     }
 
     private fun saveDefaultVideoConfig(config: DefaultVideoConfig) {
@@ -1310,6 +1437,92 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun setLosslessVideoMode(enabled: Boolean) {
+        _uiState.update { it.copy(losslessVideoMode = enabled) }
+    }
+
+    fun setPhotoCompressionMode(mode: PhotoCompressionMode) {
+        _uiState.update { state ->
+            val adjustedFormat = when (mode) {
+                PhotoCompressionMode.LOSSLESS ->
+                    if (state.photoOutputFormat.isLossless) state.photoOutputFormat else PhotoOutputFormat.WEBP_LOSSLESS.resolvedForApi()
+                PhotoCompressionMode.TARGET_SIZE ->
+                    if (state.photoOutputFormat.isLossless) PhotoOutputFormat.JPEG else state.photoOutputFormat
+                PhotoCompressionMode.QUALITY -> state.photoOutputFormat
+            }
+            state.copy(
+                photoCompressionMode = mode,
+                photoOutputFormat = adjustedFormat,
+                outputMimeType = adjustedFormat.resolvedForApi().mimeType
+            )
+        }
+    }
+
+    fun setPhotoOutputFormat(format: PhotoOutputFormat) {
+        _uiState.update {
+            it.copy(
+                photoOutputFormat = format,
+                outputMimeType = format.resolvedForApi().mimeType
+            )
+        }
+    }
+
+    fun setPhotoQuality(quality: Int) {
+        _uiState.update { it.copy(photoQuality = quality.coerceIn(10, 100)) }
+    }
+
+    fun setPhotoMaxDimension(maxDimension: Int) {
+        _uiState.update { it.copy(photoMaxDimension = maxDimension.coerceAtLeast(0)) }
+    }
+
+    fun setPhotoBackgroundMode(mode: PhotoBackgroundMode) {
+        _uiState.update { state ->
+            var fmt = state.photoOutputFormat
+            if (mode == PhotoBackgroundMode.REMOVE_TRANSPARENT && !fmt.supportsTransparency) {
+                fmt = if (state.photoCompressionMode == PhotoCompressionMode.LOSSLESS) {
+                    PhotoOutputFormat.WEBP_LOSSLESS.resolvedForApi()
+                } else {
+                    PhotoOutputFormat.WEBP_LOSSY
+                }
+            }
+            state.copy(
+                photoBackgroundMode = mode,
+                photoOutputFormat = fmt,
+                outputMimeType = fmt.resolvedForApi().mimeType
+            )
+        }
+    }
+
+    fun setPhotoTargetSize(value: Float, unit: TargetSizeUnit) {
+        _uiState.update {
+            it.copy(
+                photoTargetSizeValue = value.coerceAtLeast(1f),
+                photoTargetSizeUnit = unit
+            )
+        }
+    }
+
+    fun setPdfCompressionMode(mode: PdfCompressionMode) {
+        _uiState.update { it.copy(pdfCompressionMode = mode) }
+    }
+
+    fun setPdfDpi(dpi: Int) {
+        _uiState.update { it.copy(pdfDpi = dpi.coerceIn(72, 240)) }
+    }
+
+    fun setPdfQuality(quality: Int) {
+        _uiState.update { it.copy(pdfQuality = quality.coerceIn(15, 95)) }
+    }
+
+    fun setPdfTargetSize(value: Float, unit: TargetSizeUnit) {
+        _uiState.update {
+            it.copy(
+                pdfTargetSizeValue = value.coerceAtLeast(1f),
+                pdfTargetSizeUnit = unit
+            )
+        }
+    }
+
     fun deleteOriginalVideo(
         context: Context,
         onRequiresIntentSender: (IntentSender) -> Unit
@@ -1417,6 +1630,10 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
                 originalVideoMime = null,
                 durationMs = 0L,
                 originalName = null,
+                mediaType = MediaType.VIDEO,
+                outputMimeType = "video/mp4",
+                losslessVideoMode = false,
+                pdfPageCount = 0,
                 isCompressing = false,
                 progress = 0f,
                 compressedUri = null,
@@ -1455,6 +1672,15 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
     ): Job = viewModelScope.launch(Dispatchers.Main) {
         val currentState = _uiState.value
         val inputUri = currentState.selectedUri ?: return@launch
+
+        if (currentState.mediaType == MediaType.PHOTO) {
+            startPhotoCompression(context, currentState, inputUri)
+            return@launch
+        }
+        if (currentState.mediaType == MediaType.PDF) {
+            startPdfCompression(context, currentState, inputUri)
+            return@launch
+        }
 
         val probe = probeTracksCached(context, inputUri)
         val plan = withContext(Dispatchers.IO) { buildCompressionPlan(probe, currentState) }
@@ -1582,11 +1808,15 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
 
             override fun audioNeedsEncoding(): Boolean =
                 !audioPassthrough && primaryEncoderFactory.audioNeedsEncoding()
-            override fun videoNeedsEncoding(): Boolean = primaryEncoderFactory.videoNeedsEncoding()
+            override fun videoNeedsEncoding(): Boolean = if (currentState.losslessVideoMode) false else primaryEncoderFactory.videoNeedsEncoding()
         }
 
         val transformerBuilder = Transformer.Builder(context)
-            .setVideoMimeType(videoMimeType)
+            .apply {
+                if (!currentState.losslessVideoMode) {
+                    setVideoMimeType(videoMimeType)
+                }
+            }
             .setMaxDelayBetweenMuxerSamplesMs(30_000)
             .apply {
                 if (!audioPassthrough) {
@@ -1674,7 +1904,7 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
             
         val effectsList = mutableListOf<Effect>()
 
-           if (plan.outputHeight > 0 && plan.outputHeight != currentState.originalHeight) {
+           if (!currentState.losslessVideoMode && plan.outputHeight > 0 && plan.outputHeight != currentState.originalHeight) {
              val aspectRatio = if (currentState.originalHeight > 0) currentState.originalWidth.toFloat() / currentState.originalHeight else 16f/9f
                 var width = (plan.outputHeight * aspectRatio).toInt()
                 var height = plan.outputHeight
@@ -1696,7 +1926,7 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
         val editedMediaItemBuilder = EditedMediaItem.Builder(mediaItem)
             .setEffects(Effects(audioProcessors, effectsList))
             .setRemoveAudio(!shouldIncludeAudio)
-        if (plan.outputFps > 0) {
+        if (!currentState.losslessVideoMode && plan.outputFps > 0) {
             editedMediaItemBuilder.setFrameRate(plan.outputFps)
         }
         val editedMediaItem = editedMediaItemBuilder.build()
@@ -1732,6 +1962,183 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
                     _uiState.update { it.copy(progress = progressHolder.progress / 100f, currentOutputSize = currentSize) }
                 }
                 kotlinx.coroutines.delay(200)
+            }
+        }
+    }
+
+    private fun startPhotoCompression(
+        context: Context,
+        currentState: CompressorUiState,
+        inputUri: Uri
+    ) {
+        _uiState.update {
+            it.copy(
+                isCompressing = true,
+                progress = 0f,
+                currentOutputSize = 0L,
+                error = null,
+                errorLog = null,
+                compressedUri = null,
+                saveSuccess = false,
+                isSaving = false,
+                warnings = emptyList()
+            )
+        }
+
+        compressionJob?.cancel()
+        compressionJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val outputDir = File(context.cacheDir, "compressed_videos")
+                outputDir.mkdirs()
+                val baseName = currentState.originalName?.substringBeforeLast(".")
+                    ?: "Photo_${System.currentTimeMillis()}"
+                val tempExt = currentState.photoOutputFormat.resolvedForApi().extension
+                val outputFile = File(outputDir, "${baseName}_Compressed.$tempExt")
+                if (outputFile.exists()) outputFile.delete()
+
+                val result = PhotoCompressionEngine.compress(
+                    context = context,
+                    request = PhotoCompressionRequest(
+                        inputUri = inputUri,
+                        outputFile = outputFile,
+                        mode = currentState.photoCompressionMode,
+                        format = currentState.photoOutputFormat,
+                        quality = currentState.photoQuality,
+                        maxDimension = currentState.photoMaxDimension,
+                        backgroundMode = currentState.photoBackgroundMode,
+                        targetSizeBytes = currentState.photoTargetSizeBytes
+                    ),
+                    onProgress = { progress, bytes ->
+                        _uiState.update {
+                            it.copy(progress = progress, currentOutputSize = bytes)
+                        }
+                    }
+                )
+
+                // Rename if format switched (e.g. JPEG -> WebP for transparency)
+                val finalFile = if (result.finalFormat.extension != tempExt) {
+                    val renamed = File(outputDir, "${baseName}_Compressed.${result.finalFormat.extension}")
+                    if (renamed.exists()) renamed.delete()
+                    if (outputFile.renameTo(renamed)) renamed else outputFile
+                } else {
+                    outputFile
+                }
+
+                val savedBytes = currentState.originalSize - result.outputSizeBytes
+                var newTotal = _uiState.value.totalSavedBytes
+                if (savedBytes > 0) {
+                    newTotal += savedBytes
+                    prefs.edit { putLong("total_saved_bytes", newTotal) }
+                }
+
+                _uiState.update {
+                    it.copy(
+                        isCompressing = false,
+                        progress = 1f,
+                        compressedUri = Uri.fromFile(finalFile),
+                        compressedSize = result.outputSizeBytes,
+                        photoOutputFormat = result.finalFormat,
+                        outputMimeType = result.finalFormat.mimeType,
+                        totalSavedBytes = newTotal,
+                        warnings = result.warnings
+                    )
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && _uiState.value.autoSaveToPhotos) {
+                    saveCompressedOutput(getApplication())
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isCompressing = false,
+                        error = e.localizedMessage ?: getApplication<Application>().getString(R.string.error_unknown),
+                        errorLog = e.stackTraceToString()
+                    )
+                }
+            }
+        }
+    }
+
+    private fun startPdfCompression(
+        context: Context,
+        currentState: CompressorUiState,
+        inputUri: Uri
+    ) {
+        _uiState.update {
+            it.copy(
+                isCompressing = true,
+                progress = 0f,
+                currentOutputSize = 0L,
+                error = null,
+                errorLog = null,
+                compressedUri = null,
+                saveSuccess = false,
+                isSaving = false,
+                warnings = emptyList()
+            )
+        }
+
+        compressionJob?.cancel()
+        compressionJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val outputDir = File(context.cacheDir, "compressed_videos")
+                outputDir.mkdirs()
+                val baseName = currentState.originalName?.substringBeforeLast(".")
+                    ?: "Document_${System.currentTimeMillis()}"
+                val outputFile = File(outputDir, "${baseName}_Compressed.pdf")
+                if (outputFile.exists()) outputFile.delete()
+
+                val result = PdfCompressionEngine.compress(
+                    context = context,
+                    request = PdfCompressionRequest(
+                        inputUri = inputUri,
+                        outputFile = outputFile,
+                        mode = currentState.pdfCompressionMode,
+                        dpi = currentState.pdfDpi,
+                        jpegQuality = currentState.pdfQuality,
+                        targetSizeBytes = currentState.pdfTargetSizeBytes
+                    ),
+                    onProgress = { progress, bytes ->
+                        _uiState.update {
+                            it.copy(progress = progress, currentOutputSize = bytes)
+                        }
+                    }
+                )
+
+                val savedBytes = currentState.originalSize - result.outputSizeBytes
+                var newTotal = _uiState.value.totalSavedBytes
+                if (savedBytes > 0) {
+                    newTotal += savedBytes
+                    prefs.edit { putLong("total_saved_bytes", newTotal) }
+                }
+
+                _uiState.update {
+                    it.copy(
+                        isCompressing = false,
+                        progress = 1f,
+                        compressedUri = Uri.fromFile(outputFile),
+                        compressedSize = result.outputSizeBytes,
+                        outputMimeType = "application/pdf",
+                        totalSavedBytes = newTotal,
+                        warnings = result.warnings
+                    )
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && _uiState.value.autoSaveToPhotos) {
+                    saveCompressedOutput(getApplication())
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isCompressing = false,
+                        error = e.localizedMessage ?: getApplication<Application>().getString(R.string.error_unknown),
+                        errorLog = e.stackTraceToString()
+                    )
+                }
             }
         }
     }
@@ -2063,7 +2470,7 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
 
                 val targetName = compressedOutputFileName(currentState)
                 tree.findFile(targetName)?.takeIf { it.isFile }?.delete()
-                val target = tree.createFile("video/mp4", targetName)
+                val target = tree.createFile(currentState.outputMimeType.ifBlank { "application/octet-stream" }, targetName)
                 if (target == null) {
                     _uiState.update {
                         it.copy(error = getApplication<Application>().getString(R.string.error_gallery_entry))
@@ -2111,28 +2518,47 @@ class CompressorViewModel(application: Application) : AndroidViewModel(applicati
 
                 val targetName = compressedOutputFileName(currentState)
 
-                val values = ContentValues().apply {
-                    put(MediaStore.Video.Media.DISPLAY_NAME, targetName)
-                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                    put(MediaStore.Video.Media.DATE_ADDED, System.currentTimeMillis() / 1000)
+                val mime = currentState.outputMimeType.ifBlank {
+                    when (currentState.mediaType) {
+                        MediaType.VIDEO -> "video/mp4"
+                        MediaType.PHOTO -> currentState.photoOutputFormat.resolvedForApi().mimeType
+                        MediaType.PDF -> "application/pdf"
+                    }
+                }
+                val relativePath = when (currentState.mediaType) {
+                    MediaType.VIDEO -> Environment.DIRECTORY_MOVIES + "/Compressor"
+                    MediaType.PHOTO -> Environment.DIRECTORY_PICTURES + "/Compressor"
+                    MediaType.PDF -> Environment.DIRECTORY_DOWNLOADS + "/Compressor"
+                }
 
-                    if (!containsKey(MediaStore.Video.Media.DATE_ADDED)) {
-                        put(MediaStore.Video.Media.DATE_ADDED, System.currentTimeMillis() / 1000)
-                    }
-                    if (!containsKey(MediaStore.Video.Media.DATE_MODIFIED)) {
-                        put(MediaStore.Video.Media.DATE_MODIFIED, System.currentTimeMillis() / 1000)
-                    }
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, targetName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.DATE_ADDED, System.currentTimeMillis() / 1000)
+                    put(MediaStore.MediaColumns.DATE_MODIFIED, System.currentTimeMillis() / 1000)
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        put(MediaStore.Video.Media.IS_PENDING, 1)
-                        put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Compressor")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
                     }
                 }
 
-                val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-                } else {
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                val collection = when (currentState.mediaType) {
+                    MediaType.VIDEO -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    } else {
+                        MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                    }
+                    MediaType.PHOTO -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    } else {
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    }
+                    MediaType.PDF -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                    } else {
+                        MediaStore.Files.getContentUri("external")
+                    }
                 }
 
                 val itemUri = context.contentResolver.insert(collection, values)

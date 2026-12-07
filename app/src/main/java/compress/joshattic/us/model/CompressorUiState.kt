@@ -3,6 +3,7 @@ package compress.joshattic.us.model
 import android.net.Uri
 import androidx.media3.common.MimeTypes
 import compress.joshattic.us.BuildConfig
+import compress.joshattic.us.utils.formatDetailedFileSize
 import compress.joshattic.us.utils.formatFileSize
 import java.util.Locale
 
@@ -36,6 +37,26 @@ data class CompressorUiState(
     val originalVideoMime: String? = null,
     val durationMs: Long = 0L,
     val originalName: String? = null,
+    val mediaType: MediaType = MediaType.VIDEO,
+    val outputMimeType: String = "video/mp4",
+    val losslessVideoMode: Boolean = false,
+
+    // Photo compression & on-device background removal
+    val photoCompressionMode: PhotoCompressionMode = PhotoCompressionMode.QUALITY,
+    val photoOutputFormat: PhotoOutputFormat = PhotoOutputFormat.WEBP_LOSSY,
+    val photoQuality: Int = 82,
+    val photoMaxDimension: Int = 0, // 0 means original
+    val photoBackgroundMode: PhotoBackgroundMode = PhotoBackgroundMode.KEEP,
+    val photoTargetSizeValue: Float = 500f,
+    val photoTargetSizeUnit: TargetSizeUnit = TargetSizeUnit.KB,
+
+    // PDF compression
+    val pdfPageCount: Int = 0,
+    val pdfCompressionMode: PdfCompressionMode = PdfCompressionMode.BALANCED,
+    val pdfDpi: Int = 120,
+    val pdfQuality: Int = 75,
+    val pdfTargetSizeValue: Float = 2f,
+    val pdfTargetSizeUnit: TargetSizeUnit = TargetSizeUnit.MB,
     
     val isCompressing: Boolean = false,
     val progress: Float = 0f,
@@ -224,14 +245,27 @@ data class CompressorUiState(
     val formattedTotalSaved: String
         get() = formatFileSize(totalSavedBytes)
 
+    val photoTargetSizeBytes: Long
+        get() = (photoTargetSizeValue * photoTargetSizeUnit.bytesPerUnit).toLong().coerceAtLeast(8 * 1024L)
+
+    val pdfTargetSizeBytes: Long
+        get() = (pdfTargetSizeValue * pdfTargetSizeUnit.bytesPerUnit).toLong().coerceAtLeast(32 * 1024L)
+
+    val allowLargerOutput: Boolean
+        get() = when (mediaType) {
+            MediaType.PHOTO -> photoCompressionMode == PhotoCompressionMode.LOSSLESS || photoBackgroundMode != PhotoBackgroundMode.KEEP
+            MediaType.PDF -> pdfCompressionMode == PdfCompressionMode.LOSSLESS
+            MediaType.VIDEO -> losslessVideoMode
+        }
+
     val formattedOriginalSize: String
-        get() = formatFileSize(originalSize)
+        get() = if (mediaType == MediaType.VIDEO) formatFileSize(originalSize) else formatDetailedFileSize(originalSize)
         
     val formattedCompressedSize: String
-        get() = formatFileSize(compressedSize)
+        get() = if (mediaType == MediaType.VIDEO) formatFileSize(compressedSize) else formatDetailedFileSize(compressedSize)
         
     val formattedCurrentOutputSize: String
-        get() = formatFileSize(currentOutputSize)
+        get() = if (mediaType == MediaType.VIDEO) formatFileSize(currentOutputSize) else formatDetailedFileSize(currentOutputSize)
 
     fun autoAdjust(targetMb: Float, lockAudioBitrate: Boolean = false, allowUpward: Boolean = true): CompressorUiState {
         var state = this

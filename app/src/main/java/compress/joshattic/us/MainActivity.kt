@@ -23,7 +23,8 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         val uri: Uri? = when (intent.action) {
             Intent.ACTION_SEND -> {
-                if (intent.type?.startsWith("video/") == true) {
+                val type = intent.type
+                if (type?.startsWith("video/") == true || type?.startsWith("image/") == true || type == "application/pdf") {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                         intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
                     } else {
